@@ -1,12 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Name — Systems & Software Engineer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <nav>
+        <a class="brand" href="index.html">Your Name</a>
+        <div class="links">
+          <a href="#projects">Projects</a>
+          <a href="#skills">Skills</a>
+          <a href="https://github.com/your-username">GitHub</a>
+          <a href="mailto:you@example.com">Email</a>
+        </div>
+      </nav>
+    </div>
+  </header>
 
-    <h1>Mac's Great First CSC193A Assignment</h1>
-    <p>
-    One thing that <strong>fasinates</strong> me is Analog Pinball machines. It has <strong>amazed</strong> me
-    how much engineering is required in order to properly fit all the components into
-    the machine properly without having any issues with heat, power, or the machine itself.
-    The classic pinball machines were originally meant for gambling, or rather to circumvent it,
-    and then became so popular that they became a staple of parlors and bars.
-    <a href=https://www.betson.com/history-of-pinball/ title="The History of Pinball"> History of Pinball</a>
-    </p>
-<img src="https://www.startpage.com/av/proxy-image?piurl=https%3A%2F%2Fi.pinimg.com%2Foriginals%2Fa3%2Fe6%2Fe0%2Fa3e6e0cccf1cbdfd29b6be6e0111fdbd.jpg&sp=1770937832T63ca5fabc4607c40d8e4b11cce1c68aecc5a6a7be33eafdf98a49b3c1528507d" width= 300>
-<a href="fancifymytext.html" title="Fancify my Text!"> Fancy Text Time!</a>
+  <main class="wrap">
+    <section>
+      <h1>Your Name</h1>
+      <p class="lead">
+        Computer Science student at [University] focusing on systems programming, concurrency, and network protocols. I like building software where correctness, performance, and failure modes actually matter.
+      </p>
+      <div class="actions">
+        <a class="btn primary" href="#projects">Read Case Studies</a>
+        <a class="btn" href="https://github.com/your-username">GitHub Profile</a>
+        <a class="btn" href="mailto:you@example.com">Contact</a>
+      </div>
+    </section>
+
+    <section id="projects">
+      <h2>Featured Engineering Projects</h2>
+
+      <article class="card">
+        <h3><a href="projects/async-cache.html">Concurrent Fetch-On-Miss Cache (C11 / pthreads)</a></h3>
+        <p class="meta">C11 • POSIX Threads • Custom Free-List Allocator • Valgrind / Helgrind</p>
+        <p>
+          Thread-safe variable-size cache supporting non-blocking fast hits, stampede coalescing for concurrent misses on the same key, bounded backing-store fetch throttling, and deadlock-free shutdown.
+        </p>
+        <p>
+          <a href="projects/async-cache.html">Read the technical case study →</a>  | 
+          <a href="https://github.com/your-username/async-cache">View source on GitHub →</a>
+        </p>
+      </article>
+
+      <!-- Add more project cards here if you have additional strong work -->
+    </section>
+
+    <section id="skills">
+      <h2>Technical Background</h2>
+      <ul>
+        <li><strong>Languages:</strong> C (C11), Java, Python, SQL, x86/assembly basics</li>
+        <li><strong>Systems & Networking:</strong> POSIX processes & threads, TCP/UDP sockets, HTTP/1.1, custom reliability & congestion control</li>
+        <li><strong>Tooling:</strong> Linux, Git, Make, GDB, Valgrind, Helgrind, Wireshark</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      © 2026 Your Name • <a href="https://github.com/your-username">GitHub</a> • <a href="mailto:you@example.com">you@example.com</a>
+    </div>
+  </footer>
+</body>
+</html>
