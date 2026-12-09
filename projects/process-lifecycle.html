@@ -47,7 +47,7 @@
       execl(WORKER_PATH, WORKER_NAME, exit_text, (char *)NULL);
       dprintf(STDERR_FILENO, &quot;exec %s: %s\n&quot;, WORKER_PATH, strerror(errno));
       _exit(127);
-    }</code></pre><figcaption>The expected numeric status is formatted as an argument for the separate worker program. The worker binary was not part of the uploaded files.</figcaption></figure><h3>Actual failure-path observation</h3><p>The following streams were captured separately from the unchanged source in an isolated directory without <code>proclab-worker</code>. PID 18 was assigned in that run and will vary. These are evidence of the remaining failure, not an example of correct zombie verification.</p><figure><p class="source-label mono">Command: ./proclab 1 / stdout</p><pre><code>SPAWN index=0 pid=18 exit=10
+    }</code></pre><figcaption>The expected numeric status is formatted as an argument for the separate worker program.</figcaption></figure><h3>Actual failure-path observation</h3><p>The following streams were captured separately from the unchanged source in an isolated directory without <code>proclab-worker</code>. PID 18 was assigned in that run and will vary. These are evidence of the remaining failure, not an example of correct zombie verification.</p><figure><p class="source-label mono">Command: ./proclab 1 / stdout</p><pre><code>SPAWN index=0 pid=18 exit=10
 ZOMBIE index=0 pid=18 name=proclab-worker state=Z
 REAP index=0 pid=18 exit=127
 DONE spawned=1 reaped=1</code></pre><figcaption>The zombie line is only printed text; it does not establish that the worker was executed or its state observed.</figcaption></figure><figure><p class="source-label mono">stderr / process exit status: 0</p><pre><code>exec ./proclab-worker: No such file or directory
