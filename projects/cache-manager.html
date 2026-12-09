@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Making room is more than counting free bytes. It means choosing a region, choosing a victim, and keeping the memory layout consistent.">
+  <meta name="theme-color" content="#f5f2e9">
+  <title>Variable-size cache manager — Mac</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="wrap">
+  <header class="site-header">
+    <a class="brand" href="../index.html" aria-label="Mac, portfolio home"><span class="brand-mark" aria-hidden="true"></span>mac.</a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="../index.html#work">Work</a>
+      <a href="../index.html#about">About</a>
+      <a href="../index.html#contact">Contact <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="main">
+    <a class="breadcrumb" href="../index.html#work">← All projects</a>
+    <header class="project-hero">
+      <p class="eyebrow">Operating systems / C</p>
+      <h1>Variable-size cache manager</h1>
+      <p class="project-lead">Making room is more than counting free bytes. It means choosing a region, choosing a victim, and keeping the memory layout consistent.</p>
+      <dl class="facts"><div><dt>Focus</dt><dd>Allocation &amp; eviction</dd></div><div><dt>Tools</dt><dd>C · Embedded block lists</dd></div><div><dt>Context</dt><dd>Operating systems / Project 2</dd></div></dl>
+      
+      <div class="actions"><a class="button" href="https://github.com/macirvine/variable-size-cache-manager">See the project on GitHub<span aria-hidden="true">↘</span></a></div>
+      <!-- Add your real public repository link beside the source button. -->
+    </header>
+    <div class="case-layout">
+      <nav class="case-nav" aria-label="On this page"><p class="section-label">Inside the project</p>
+        <a href="#problem">01 / The problem</a><a href="#contribution">02 / My contribution</a><a href="#design">03 / Design decisions</a><a href="#verification">04 / Testing &amp; debugging</a><a href="#evidence">05 / Evidence</a><a href="#next">06 / What’s next</a>
+      </nav>
+      <div>
+        <section class="case-section" id="problem"><p class="section-label">01 / Problem &amp; context</p><h2>What needed to work?</h2><p>A cache has a limited memory budget. When the objects it stores have different sizes, having enough free bytes in total does not mean there is one free region large enough for the next object. Choosing what to remove also changes which regions can be joined together.</p>
+<p>This project simulates that problem with a fixed memory pool and a trace of <code>PUT key size</code> and <code>GET key</code> requests. A PUT reserves space; a GET reports whether the key is still present. A miss does not fetch or allocate data. The program studies memory placement and replacement decisions rather than storing real images or measuring disk latency.</p>
+<p>The important requirement is that the pool layout, key index, eviction list, and requested-byte occupancy agree after every request. Allocation must use one contiguous region. Freeing must recover adjacent regions without gaps, overlap, or a header left at an invalid address.</p></section><section class="case-section" id="contribution"><p class="section-label">02 / Scope &amp; attribution</p><h2>Where my work starts.</h2><p>My work is in <code>pool.c</code> and <code>cache.c</code>: managing blocks inside the pool and connecting those operations to cache requests and victim selection.</p><div class="table-wrap"><table><thead><tr><th scope="col">My implementation</th><th scope="col">Provided infrastructure</th></tr></thead><tbody><tr><td>First-fit and best-fit searches; aligned splitting; allocation; freeing and coalescing.</td><td>Pool initialization, header/payload pointer helpers, inspection, and teardown.</td></tr><tr><td>FIFO and clock victim selection; GET hit/miss handling; PUT rejection, updates, and eviction retries.</td><td>Types, trace parser, key index, policy-list operations, event formatting, and the victim-removal helper.</td></tr><tr><td>Keeping the state consistent within a protected request.</td><td>Client threads, request dispatch, mutexes, final statistics, Makefile, and public checks.</td></tr></tbody></table></div><p>The concurrency boundary matters: the provided worker locks each complete request. I did not implement a fetch-on-miss protocol or add locking to these functions.</p></section><section class="case-section" id="design"><p class="section-label">03 / Architecture &amp; tradeoffs</p><h2>How the pieces fit.</h2><ol class="architecture-list"><li><strong>Pool allocator:</strong> one allocation is divided into an address-ordered list of headers and payload regions. The list includes both allocated and free blocks.</li><li><strong>Cache records:</strong> an external entry connects a key to its pool payload and requested size. The hash index supports lookup; a separate policy list supports eviction.</li><li><strong>Request handling:</strong> a PUT asks the allocator for space. If it fails, one selected entry is removed, its block is freed and possibly merged, and allocation is retried.</li></ol>
+<h3>Placement and replacement answer different questions</h3><div class="table-wrap"><table><thead><tr><th scope="col">Choice</th><th scope="col">What the implementation does</th><th scope="col">Tradeoff</th></tr></thead><tbody><tr><td>First-fit vs. best-fit</td><td>First-fit stops at the first suitable block. Best-fit scans for the smallest suitable block; its strict size comparison preserves the first, lowest-address tie.</td><td>First-fit can stop sooner. Best-fit can preserve a larger hole, but it scans the list and may leave small fragments.</td></tr><tr><td>FIFO vs. clock</td><td>FIFO selects the oldest active insertion. Clock clears reference bits while advancing a persistent hand and selects a candidate whose bit is already clear.</td><td>FIFO needs no access history. Clock gives recently referenced entries another chance without maintaining exact recency order.</td></tr><tr><td>Splitting vs. keeping spare capacity</td><td>A split is made only when the aligned split point leaves room for a new header and usable payload.</td><td>Keeping a tiny remainder wastes capacity inside an allocation but avoids an invalid free block.</td></tr></tbody></table></div>
+<h3>Two boundaries that are easy to miss</h3><p>Requested size is not physical block capacity: alignment, headers, and an unusably small remainder all consume bytes. Occupancy counts requested payload sizes, so it is not a complete map of used pool memory.</p><p>An oversized PUT is rejected before an old value with the same key is removed. A valid update frees the old value before replacement; that removal is not a FIFO or clock eviction. GET hits set a reference bit but do not move entries in FIFO order.</p></section><section class="case-section" id="verification"><p class="section-label">04 / Verification &amp; debugging</p><h2>How to verify the work</h2><p>
+<pre><code># Run from the complete original cachelab project.
+make pool-check
+make check
+./cachelab 1024 test_tr/clock_test.trace 1 -a first -e fifo
+./cachelab 1024 test_tr/clock_test.trace 1 -a first -e clock</code></pre><div class="table-wrap"><table><thead><tr><th scope="col">Check</th><th scope="col">What it establishes</th><th scope="col">Status</th></tr></thead><tbody><tr><td>Pool-only checks</td><td>Splits preserve alignment and contiguity; frees coalesce; fit policies select the expected block.</td><td>Provided target; not run here.</td></tr><tr><td>basic.trace and frag.trace under all four policy pairs</td><td>GET/PUT behavior, fragmentation, updates, and eviction retries work together.</td><td>Covered by the documented full check; not run here.</td></tr><tr><td>clock_test.trace with one client</td><td>The documented sequence evicts A then B under FIFO, and A then C under clock. An added final GET B distinguishes a miss from a hit.</td><td>Expected result from the overview; not measured here.</td></tr><tr><td>Oversized update and a block with free neighbors on both sides</td><td>An impossible update preserves the old entry; freeing the middle block restores one larger contiguous region.</td><td>Targeted regression cases to run.</td></tr><tr><td>Several clients</td><td>Each completed request leaves a consistent state. Assess the observed event order rather than assuming trace-order execution.</td><td>Original driver required; not run here.</td></tr></tbody></table></div><aside class="bug-example"><p class="prompt-label mono">Illustrative debugging example</p><h3>Enough free bytes, but the next object still will not fit</h3><p><strong>Symptom:</strong> a PUT causes unnecessary evictions even after neighboring objects have been removed.</p><p><strong>Reproduction:</strong> allocate adjacent objects A, B, and C, with the remainder occupied. Free A and C, then B. Request an object too large for any original block but small enough for the merged region.</p><p><strong>Cause:</strong> a free routine merges with the successor but forgets the free predecessor. The pool has enough capacity, but it still describes two separate holes.</p><p><strong>Correction:</strong> merge forward, walk from the list head to find the predecessor, and let a free predecessor absorb the merged block. Include each removed header’s size in the recovered capacity.</p><p><strong>Regression check:</strong> inspect that region after the free. It should be represented by one free block, with the next allocation succeeding without another eviction. The supplied <code>pool_free</code> already contains both merge directions; this example explains why they matter.</p></aside></section><section class="case-section" id="evidence"><p class="section-label">05 / Concrete evidence</p><h2>Something you can inspect.</h2><p>The excerpts below are from the supplied implementation. They show decisions the code actually makes, rather than sample benchmark claims. The project contains both my implementation sections and provided helpers, as described above.</p><figure><p class="source-label mono">pool.c / lines 67–84</p><pre><code>static void split_if_possible(block_header_t *block, size_t requested) {
+    if (requested &gt; SIZE_MAX - (HEADER_ALIGNMENT - 1)) {
+        return;
+    }
+
+    size_t phys = round_up(requested, HEADER_ALIGNMENT);
+    if (phys &gt; block-&gt;size || block-&gt;size - phys &lt; MIN_BLOCK_SIZE) {
+        return;
+    }
+
+    block_header_t *remainder = (block_header_t *)
+    ((unsigned char *)payload_from_header(block) + phys);
+    remainder-&gt;size = block-&gt;size - phys - HEADER_SIZE;
+    remainder-&gt;free = 1;
+    remainder-&gt;next = block-&gt;next;
+    block-&gt;size = phys;
+    block-&gt;next = remainder;
+}</code></pre><figcaption>The split point uses the rounded payload distance. A split is skipped when a valid remainder cannot be formed.</figcaption></figure><figure><p class="source-label mono">cache.c / lines 77–95</p><pre><code>void handle_put(cache_t *cache, request_t *req, event_context_t *ev) {
+
+    output_event(ev,&quot;PUT req=%zu client=%d key=%s size=%zu&quot;,
+        ev-&gt;req_seq, ev-&gt;client_id, req-&gt;key, req-&gt;size);
+    if (req-&gt;size &gt; cache-&gt;pool.size - HEADER_SIZE) {
+        cache-&gt;rejects++;
+        output_event(ev, &quot;REJECT req=%zu client=%d key=%s size=%zu&quot;,
+            ev-&gt;req_seq, ev-&gt;client_id, req-&gt;key, req-&gt;size);
+        return;
+    }
+    cache_entry_t *old_entry = index_find(cache, req-&gt;key);
+    if (old_entry) {
+        output_event(ev, &quot;UPDATE req=%zu client=%d key=%s old_size=%zu new_size=%zu&quot;,
+            ev-&gt;req_seq, ev-&gt;client_id, req-&gt;key, old_entry-&gt;requested_size, req-&gt;size);
+        index_remove(cache, old_entry);
+        policy_remove(cache, old_entry);
+        cache-&gt;occupancy -= old_entry-&gt;requested_size;
+        pool_free(&amp;cache-&gt;pool, old_entry-&gt;payload, ev);
+    }</code></pre><figcaption>Size rejection happens before the old entry is removed, preserving an existing value when its proposed replacement can never fit.</figcaption></figure><section class="case-section" id="next"><p class="section-label">06 / Limitations &amp; next steps</p><h2>What I’d improve next.</h2><p>This is a controlled simulation. It does not fetch objects on misses, store their contents, grow the pool, or measure storage performance. Its supplied request lock also serializes each complete operation.</p><p>My next step would be to run the original checks and add a small comparison of free-block count, largest free region, and eviction history for one trace under all four policy pairs. That would show how a policy changes the layout rather than treating a hit count as the entire result.</p><p>One source-review item to resolve before publishing test results is the <code>COALESCE</code> formatter: <code>pool.c</code> uses <code>%zu</code> for the client ID while <code>cache.c</code> uses <code>%d</code>. The conversion must match the actual type in the original header. No source changes are included here.</p></section>
+        <div class="next-project"><a href="../index.html#work">← All projects</a><a href="VSFS-inspector.html">Next: VSFS inspector ↗</a></div>
+      </div>
+    </div>
+  </main>
+  <footer><span>Mac / Computer science portfolio</span><a href="../index.html#work">Back to the work ↑</a></footer>
+</div>
+</body>
+</html>

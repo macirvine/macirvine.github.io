@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Following paths down to disk blocks—and checking where the records disagree.">
+  <meta name="theme-color" content="#f5f2e9">
+  <title>Read-only VSFS inspector — Mac</title>
+  <link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="wrap">
+  <header class="site-header">
+    <a class="brand" href="../index.html" aria-label="Mac, portfolio home"><span class="brand-mark" aria-hidden="true"></span>mac.</a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="../index.html#work">Work</a>
+      <a href="../index.html#about">About</a>
+      <a href="../index.html#contact">Contact <span aria-hidden="true">↗</span></a>
+    </nav>
+  </header>
+  <main id="main">
+    <a class="breadcrumb" href="../index.html#work">← All projects</a>
+    <header class="project-hero">
+      <p class="eyebrow">Operating systems / C</p>
+      <h1>Read-only VSFS inspector</h1>
+      <p class="project-lead">Following paths down to disk blocks—and checking where the records disagree.</p>
+      <dl class="facts"><div><dt>Focus</dt><dd>Filesystem consistency</dd></div><div><dt>Tools</dt><dd>C · Binary disk images</dd></div><div><dt>Context</dt><dd>Operating systems / Project 4</dd></div></dl>
+      
+      <div class="actions"><a class="button" href="https://github.com/macirvine/read-only-vsfs-inspector">See the project on GitHub<span aria-hidden="true">↘</span></a></div>
+    </header>
+    <div class="case-layout">
+      <nav class="case-nav" aria-label="On this page"><p class="section-label">Inside the project</p>
+        <a href="#problem">01 / The problem</a><a href="#contribution">02 / My contribution</a><a href="#design">03 / Design decisions</a><a href="#verification">04 / Testing &amp; debugging</a><a href="#evidence">05 / Evidence</a><a href="#next">06 / What’s next</a>
+      </nav>
+      <div>
+        <section class="case-section" id="problem"><p class="section-label">01 / Problem &amp; context</p><h2>What needed to work?</h2><p>A path such as <code>/docs/big.bin</code> looks like one object to a user. On disk, it depends on directory entries, inodes, block pointers, and allocation bitmaps agreeing with one another. An interrupted update can leave those records in conflict.</p><p>This project implements the inspection logic for <code>statimg</code>, a read-only checker for a 64 KiB Very Simple File System image: 64 blocks of 1,024 bytes. It lists reachable files and directories, expands their block references, and reports inconsistencies without repairing the image.</p><p>The checker needs to distinguish a file reached by two hard links from two inodes claiming the same data block. It also needs to recognize directory loops and invalid pointers without following them indefinitely or reading outside the data region.</p></section><section class="case-section" id="contribution"><p class="section-label">02 / Scope &amp; attribution</p><h2>Where my work starts.</h2><p>My implementation is in <code>statimg.c</code>. The assignment supplies the binary format and input/output scaffolding so the main work is traversal and consistency checking.</p><div class="table-wrap"><table><thead><tr><th scope="col">My implementation</th><th scope="col">Provided infrastructure</th></tr></thead><tbody><tr><td>Validate the superblock against the expected layout.</td><td>The <code>vsfs.h</code> format definitions, magic value, and constants.</td></tr><tr><td>Expand direct and indirect block references; check range, allocation bits, and ownership.</td><td>Context structure, bit lookup and block-reading helpers, and main-program orchestration.</td></tr><tr><td>Walk directories, build paths, count references, guard against revisiting directories, and run the final cross-check pass.</td><td>Makefile, a clean image, seven single-defect images, and test/Valgrind targets.</td></tr></tbody></table></div></section><section class="case-section" id="design"><p class="section-label">03 / Architecture &amp; tradeoffs</p><h2>How the pieces fit.</h2><p>The inspector separates discovering references from deciding which references are missing. Reporting an orphan halfway through the tree walk would be premature: a later directory might still name it.</p><ol class="architecture-list"><li><strong>Load and validate:</strong> open the image with <code>"rb"</code>, verify the superblock, and load both bitmaps and the inode table.</li><li><strong>Walk the directory tree:</strong> start at root inode 0, print reachable entries, tally directory references, and stop traversal into an already visited directory.</li><li><strong>Cross-check:</strong> scan allocated inodes and their blocks, compare link counts with observed references, then look for allocated blocks with no owner.</li></ol><div class="table-wrap"><table><thead><tr><th scope="col">Region</th><th scope="col">Location</th><th scope="col">Purpose</th></tr></thead><tbody><tr><td>Superblock</td><td>Block 0</td><td>Validate the image identity and fixed layout.</td></tr><tr><td>Allocation bitmaps</td><td>Blocks 1–2</td><td>Record which inodes and data blocks are marked allocated.</td></tr><tr><td>Inode table</td><td>Blocks 3–6</td><td>Store 64 inode records: type, size, link count, and block pointers.</td></tr><tr><td>Data region</td><td>Blocks 7–63</td><td>Store file payload, directory entries, and indirect pointer blocks.</td></tr></tbody></table></div>
+<h3>Count names and blocks separately</h3><p><code>actual_refs</code> counts directory entries pointing to each inode, including <code>.</code> and <code>..</code>. Those two names count toward links, but are not printed or recursively followed. <code>visited_dir</code> prevents directory loops.</p><p><code>block_refs</code> and <code>block_owner</code> track block claims in the inode pass, not once per printed path. That avoids treating two hard links to one inode as duplicate ownership. The indirect pointer block is itself an allocated data-region block, in addition to the blocks it names.</p><h3>A deliberate scope limit</h3><p>Fixed-size arrays make every inode and block easy to cross-check for this small image. The tradeoff is that the code is tied to the supplied VSFS format. It is not a general-purpose checker for a mounted filesystem or a repair tool.</p></section><section class="case-section" id="verification"><p class="section-label">04 / Verification &amp; debugging</p><h2>How to run the project.</h2><p> The following are reproducible checks to run in the full project, not completed results.</p><pre><code># Run from the complete original statimg project.
+make
+make test
+./statimg test_imgs/clean.img
+./statimg test_imgs/leak_block.img
+make test-valgrind</code></pre><div class="table-wrap"><table><thead><tr><th scope="col">Check</th><th scope="col">Expected observation</th><th scope="col">Status</th></tr></thead><tbody><tr><td>Clean image</td><td>List nested entries and hard links, expand the large file’s indirect block, and end with <code>STATUS clean</code>.</td><td>Expected from the PDF; not run here.</td></tr><tr><td>Provided leaked-block image</td><td>Report <code>ERROR leaked_block block=25</code> and a corrupt status.</td><td>Expected from the PDF; not run here.</td></tr><tr><td>Other supplied crash images</td><td>Check the intended diagnostic and final error count for each single-defect image.</td><td>Original image set required.</td></tr><tr><td>Hard links and indirect ownership</td><td>Count each directory reference, but claim blocks per inode; include the indirect block itself.</td><td>Logic inspected in the source; runtime check pending.</td></tr><tr><td>Directory cycle / out-of-range pointer</td><td>Report the inconsistency without infinite recursion or an invalid block read.</td><td>Additional corruption cases to verify.</td></tr><tr><td>Read-only behavior</td><td>Hash an image before and after inspection and confirm the bytes are unchanged.</td><td>Recommended verification; not run here.</td></tr></tbody></table></div><aside class="bug-example"><p class="prompt-label mono">Illustrative debugging example</p><h3>A clean image suddenly reports unmarked blocks</h3><p><strong>Symptom:</strong> the directory listing looks reasonable, but the checker claims many referenced blocks are not allocated.</p><p><strong>Reproduction:</strong> run a known-clean image and compare a reported block number with the bit the checker reads.</p><p><strong>Cause:</strong> the code mixes an absolute disk-block number with an index relative to the data region. For example, applying <code>blk - data_start</code> when the bitmap uses absolute block positions checks the wrong bit.</p><p><strong>Correction:</strong> use one indexing convention consistently. The supplied implementation reads the bitmap with <code>get_bit(ctx-&gt;data_bm, blk)</code> and scans the data region using that same convention.</p><p><strong>Regression check:</strong> first confirm the clean image produces no allocation errors. Then clear the allocation bit for exactly one referenced block and verify that this block is reported. This isolates the bitmap check from the path-walking code.</p></aside></section><section class="case-section" id="evidence"><p class="section-label">05 / Concrete evidence</p><h2>Something you can inspect.</h2><p>The block validator is a useful place to inspect the checker: it rejects out-of-range references before using a block number as an index, then checks allocation and duplicate claims.</p><figure><p class="source-label mono">statimg.c / lines 95–113</p><pre><code>void check_block_ptr(fs_ctx_t *ctx, uint32_t inum, uint32_t blk) {
+    if (!valid_data_block(ctx, blk)) {
+        printf(&quot;ERROR invalid_block_ptr inode=%u block=%u\n&quot;, inum, blk);
+        ctx-&gt;errors++;
+        return;
+    }
+    if (!get_bit(ctx-&gt;data_bm, blk)) {
+        printf(&quot;ERROR unmarked_block inode=%u block=%u\n&quot;, inum, blk);
+        ctx-&gt;errors++;
+    }
+    if (ctx-&gt;block_refs[blk] &gt; 0 ) {
+        printf(&quot;ERROR duplicate_block block=%u first_inode=%d second_inode=%u\n&quot;, blk, ctx-&gt;block_owner[blk], inum);
+        ctx-&gt;errors++;
+    }
+    else {
+        ctx-&gt;block_owner[blk] = (int32_t)inum;
+    }
+    ctx-&gt;block_refs[blk]++;
+}</code></pre><figcaption>Range, allocation, and ownership are separate checks. A valid block reference can still be unmarked or already claimed.</figcaption></figure><figure><p class="source-label mono">statimg.c / lines 196–200</p><pre><code>        ctx-&gt;actual_refs[target]++;
+        if (strcmp(name, &quot;.&quot;) == 0 || strcmp(name, &quot;..&quot;) == 0) {
+            continue;
+        }
+        const vsfs_inode_t *ino = &amp;ctx-&gt;inodes[target];</code></pre><figcaption>The reference count is incremented before the dot entries are skipped. Skipping them first would make directory link counts incorrect.</figcaption></figure><ul></ul></aside></section><section class="case-section" id="next"><p class="section-label">06 / Limitations &amp; next steps</p><h2>What I’d improve next.</h2><p>The checker targets one fixed, little-endian teaching format and reports inconsistencies rather than repairing them. It does not implement journaling, allocation, or crash recovery.</p><p>My next step would be to run the original image suite, save the actual output and return code for each image, and add focused cases for directory cycles, both forms of bad block ownership, and malformed input. A before-and-after image hash would also provide observable evidence that inspection stays read-only.</p><p>The main idea this work makes concrete is that a filename, an inode, and a data block are different objects. A consistency check becomes much easier to reason about when each relationship is counted separately.</p></section>
+        <div class="next-project"><a href="../index.html#work">← All projects</a><a href="process-lifecycle.html">Next: Process lifecycle lab ↗</a></div>
+      </div>
+    </div>
+  </main>
+  <footer><span>Mac / Computer science portfolio</span><a href="../index.html#work">Back to the work ↑</a></footer>
+</div>
+</body>
+</html>
